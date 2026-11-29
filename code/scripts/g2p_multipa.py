@@ -1,6 +1,6 @@
 import os
 from datasets import load_dataset
-from whipa_utils import parse_langs, transliterate
+from whipa.code.scripts.whipa_utils import parse_langs, transliterate
 
 def gen_from_iterable_dataset(iterable_ds):
     # suggested by https://stackoverflow.com/questions/76227219/can-i-convert-an-iterabledataset-to-dataset

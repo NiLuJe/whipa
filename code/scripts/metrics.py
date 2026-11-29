@@ -1,12 +1,14 @@
+from functools import lru_cache
 import os 
-import pandas as pd
-
-import panphon
-import panphon.distance
-dist = panphon.distance.Distance()
+import unicodedata
+from yaml import safe_load
 
 import numpy as np
-from yaml import safe_load
+import pandas as pd
+import panphon
+import panphon.distance
+
+dist = panphon.distance.Distance()
 
 ## used for multipa comparison
 # import sys
@@ -37,7 +39,8 @@ sml.add(chr(0x325))  #! devoicing . combine below
 sml.add(chr(0x2e4))  #! pharyngeal fricative diacritic
 sml.add("ʰ")
 
-def retokenize_ipa(sent: str):
+@lru_cache(maxsize=2048)
+def retokenize_ipa(sent: str) -> list[str]:
     #! modified
     tie_flag = False
     modified = []
@@ -140,6 +143,7 @@ def w2feats(w):
                     elif p not in unk:
                         # unknown to panphon and no heurtistics defined
                         unk.add(p)
+                        # NOTE: Exepct to see this one crop up from time to time in your logs ;).
                         print(unk)
                     else:
                         pass
@@ -161,6 +165,8 @@ class STIPA_METRICS():
                  rm_supra: bool = False,
                  rm_tones: bool = False):
         self.norm_str = normalize_str
+        self.rm_supra = rm_supra
+        self.rm_tones = rm_tones
         # panphon handles some of these internally, but enforce for safety
         self.blacklist = ({"g": "ɡ"} if not self.norm_str  # deactivate string normalization for maximal comparability wiht MultIPA
                           else {#rm whitespace/punctuation
@@ -239,55 +245,73 @@ class STIPA_METRICS():
                                 "̆":"",
                                 "˘":""
                                 })
-        if rm_tones:
-            self.blacklist.update({
-                chr(i): "" for i in range (741, 746) #˥, ˦, ˧, ˨, ˩,
+        # NOTE: This needs a second pass, because we normalize tones above
+        self.tones_blacklist = {
+            chr(i): "" for i in range (741, 746) #˥, ˦, ˧, ˨, ˩
+        }
+        # Also blacklist chao tone *numerals*, as that's what is used on EN Wiktionary,
+        # at least for Yue Chinese.
+        # c.f., https://en.wikipedia.org/wiki/Tone_letter
+        self.tones_blacklist.update({
+            cp: "" for cp in ["¹", "²", "³", "⁴", "⁵"]
                 })
 
+        # NOTE: there's already a dist object in module scope :?
         self.dist = panphon.distance.Distance()
         self.ft = panphon.FeatureTable()
         self.feature_df = pd.DataFrame({char: seg.data for char, seg in self.ft.seg_dict.items()}).transpose()
 
-
-    def normalize(self, ipa):
+    @lru_cache(maxsize=2048)
+    def normalize(self, ipa: str) -> str:
         if self.norm_str:
             # normalise hard-replace characters
-            import unicodedata
             ipa = unicodedata.normalize('NFD', ipa).lower()
-            return "".join([c.lower() if not c in self.blacklist else self.blacklist[c] for c in ipa])
+            # NOTE: We need to rejoin this, as the blacklist may replace a single tone diacritic by *two* tone codepoints...
+            ipa = "".join([self.blacklist.get(c, c) for c in ipa])
+            # NOTE: The blacklist pass above may have *added* tones, so this needs a distinct pass
+            if self.rm_tones:
+                codepoints = [self.tones_blacklist.get(c, c) for c in ipa]
+
+            return "".join(codepoints)
         else:
             return ipa
 
     def compute_all(self, pred: str, gold: str, char_based=False) -> dict:
         pred = self.normalize(pred)
         gold = self.normalize(gold)
+        retok_pred = retokenize_ipa(pred)
+        retok_gold = retokenize_ipa(gold)
+
         if char_based:
-            self.lvnshtn = self.do_lvnshtn(pred, gold)
-            self.cer = self.lvnshtn / len(gold)  # equals PER
+            lvnshtn = self.do_lvnshtn(pred, gold)
+            cer = lvnshtn / len(gold)  # equals PER
+        else:
+            lvnshtn = None
+            cer = None
  
         # adapted from panphon.distance.Distance.phoneme_error_rate
-        self.ped = self.do_ped(pred, gold)
+        ped = self.do_ped(pred, gold)
         # adapted from panphon.distance.Distance.partial_hamming_feature_edit_distance
         # phonetic feature edit distance
-        self.pfed = self.do_pfed(pred, gold)
+        pfed = self.do_pfed(pred, gold)
 
-        results= {"ped": self.ped,
-                  "per": self.ped /len(retokenize_ipa(gold)) * 100,
-                  "per_norm": self.ped/ max([len(retokenize_ipa(pred)),
-                                             len(retokenize_ipa(gold))
-                                             ]) * 100,
-                  "pfed": self.pfed,
-                  "pfer": self.pfed /len(retokenize_ipa(gold)) * 100,
-                  "pfer_norm": self.pfed / max([len(retokenize_ipa(pred)),len(retokenize_ipa(gold))]) * 100,
-                  }
-        if char_based:
-            results.update({# Implementation via fast_levenshtein_distance in PanPhon (eitdistance module)
+        results = {
+            "pred": "".join(retok_pred),
+            "gold": "".join(retok_gold),
+            "ped": ped,
+            "per": ped / len(retok_gold) * 100,
+            "per_norm": ped / max([len(retok_pred), len(retok_gold)]) * 100,
+            "pfed": pfed,
+            "pfer": pfed / len(retok_gold) * 100,
+            "pfer_norm": pfed / max([len(retok_pred), len(retok_gold)]) * 100,
+            # Implementation via fast_levenshtein_distance in PanPhon (eitdistance module)
                             # range 0 - max(len(pred), len(gold))
-                            "lvnshtn": self.lvnshtn,
+            "lvnshtn": lvnshtn,
                             # build on lvnshtn, results equal to HuggingFace evaluate module but faster; cer (here): 0.00013s vs evaluate module 1.0434s
                             # (S+D+I) / (S+D+C) = (S+D+I) / N -> range 0-1 if pred<gold; else range 0 - len(pred)
-                            "cer": self.cer,
-                            })
+            "cer": cer,
+        }
+
         return results
 
 

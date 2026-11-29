@@ -11,9 +11,9 @@ from datasets import Dataset, IterableDataset, Audio
 from transformers import Wav2Vec2ForCTC
 from tqdm import tqdm
 
-from scripts.loader import load_ft_data, load_whisper_res, load_multipa_res, read_sanna
-from scripts.whipa_utils import parse_langs, prep_dataset, conjoin_ds
-from scripts.metrics import STIPA_METRICS, retokenize_ipa
+from whipa.code.scripts.loader import load_ft_data, load_whisper_res, load_multipa_res, read_sanna
+from whipa.code.scripts.whipa_utils import parse_langs, prep_dataset, conjoin_ds
+from whipa.code.scripts.metrics import STIPA_METRICS, retokenize_ipa
 
 
 parser = argparse.ArgumentParser(description="Specify config or languages, options per data source")

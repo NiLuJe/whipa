@@ -11,7 +11,7 @@ from transformers import Wav2Vec2ForCTC, Wav2Vec2Processor, Wav2Vec2FeatureExtra
 from functools import partial
 from peft import prepare_model_for_kbit_training, LoraConfig, LoraConfig, get_peft_model, PeftModel
 
-from scripts.whipa_utils import parse_langs, get_mapping, transliterate
+from whipa.code.scripts.whipa_utils import parse_langs, get_mapping, transliterate
 
 def lookup_g2p(sample, g2p_file, dsplit=None):
     with open(g2p_file, "r") as f:

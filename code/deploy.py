@@ -5,7 +5,7 @@ import json
 from transformers import WhisperForConditionalGeneration, WhisperTokenizer, WhisperProcessor
 from peft import PeftModel
 
-from scripts.metrics import retokenize_ipa
+from whipa.code.scripts.metrics import retokenize_ipa
 
 
 class WHIPA:

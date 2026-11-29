@@ -20,9 +20,9 @@ from datasets import Dataset
 from transformers import TrainerCallback, TrainingArguments, TrainerState, TrainerControl
 from transformers.trainer_utils import PREFIX_CHECKPOINT_DIR
 
-from scripts.loader import load_ft_data, load_whisper_res
-from scripts.whipa_utils import parse_langs, prep_dataset, get_dirname, conjoin_ds
-from eval import calc_metrics
+from whipa.code.scripts.loader import load_ft_data, load_whisper_res
+from whipa.code.scripts.whipa_utils import parse_langs, prep_dataset, get_dirname, conjoin_ds
+from whipa.code.eval import calc_metrics
 
 
 def fetch(argname: str, gpu_default, cpu_default):
